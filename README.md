@@ -24,9 +24,9 @@ building blocks used by the protocol.
 - [x] Participant recovery using transcript and secret host key.
 - [x] Coordinator recovery using transcript.
 - [x] FROST signing ([BIP-FROST-signing](https://github.com/siv2r/bip-frost-signing), behind the `signing` feature).
+- [x] Messages serialization (serde, behind the `serde` feature).
 - [ ] Deterministic FROST signing.
 - [ ] Malicious behavior investigation.
-- [ ] Messages serialization.
 - [ ] Implementation audit.
 
 ## Packages
@@ -46,6 +46,8 @@ building blocks used by the protocol.
   possession, CertEq helpers, Lagrange interpolation and key tweaking (the last two behind
   `signing`). Reports through its own `CryptoError` (`src/crypto/errors.rs`), which `dkg` and
   `sign` convert into their protocol errors.
+- `src/serialization` (feature `serde`): serde support for the protocol messages and the
+  field encodings they use.
 - `tests`: reference-vector integration tests; unit tests sit next to the code they cover.
 
 ## References
@@ -63,6 +65,23 @@ building blocks used by the protocol.
 [dependencies]
 chilldkg-rs = { version = "0.7", default-features = false }
 ```
+
+### Serialization
+
+The `serde` feature implements `Serialize` and `Deserialize` for the DKG messages, the recovery
+data and the signing public nonce:
+
+```toml
+[dependencies]
+chilldkg-rs = { version = "0.7", features = ["serde"] }
+```
+
+Every value uses the reference implementation's bytes: a point is 33-byte compressed SEC1 with
+the identity as 33 zero bytes, a scalar is 32 bytes big-endian and below the group order, a
+Schnorr signature is 64 bytes. Human-readable formats such as JSON get lowercase hex, binary
+formats such as CBOR a byte string. Deserializing checks only the encoding; the state machines
+check the values as they always do. A partial signature is a bare `Scalar`, so it serializes with
+`#[serde_as(as = "chilldkg_rs::serialization::Scalar")]` (from [`serde_with`](https://docs.rs/serde_with)).
 
 See [Differences From The Reference Implementation](#differences-from-the-reference-implementation)
 for what is intentionally not ported.
@@ -577,7 +596,7 @@ cargo test
 ```
 
 The `sign_*` targets require the `signing` feature (on by default); `cargo test --no-default-features`
-runs the DKG tests only.
+runs the DKG tests only. `serde_vectors` requires the `serde` feature: `cargo test --all-features`.
 
 Current vector coverage:
 
@@ -593,6 +612,9 @@ Current vector coverage:
   error and verify-fail vectors and the `sig_agg` valid vectors.
 - `sign_agg_vectors`: the `sig_agg` vectors against `sign::combine` alone, the reference
   `partial_sig_agg` (encoding-only error case omitted).
+- `serde_vectors`: the vectors in `tests/vectors/serde.json`, one per message, each the
+  reference bytes of the `coordinator_finalize_vectors` session or a `sign_vectors` public nonce,
+  and the JSON and CBOR serde must produce for them.
 
 ## Differences From The Reference Implementation
 
