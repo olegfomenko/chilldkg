@@ -9,10 +9,19 @@ use k256::{ProjectivePoint, Scalar};
 /// receiving nonces from the network must reject it (see
 /// [`decompress_default`](crate::crypto::ec::decompress_default)).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PubNonce {
     /// Math: `R_1 = k_1 * G`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(with = "serde_with::As::<crate::serialization::Point>")
+    )]
     pub R1: ProjectivePoint,
     /// Math: `R_2 = k_2 * G`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(with = "serde_with::As::<crate::serialization::Point>")
+    )]
     pub R2: ProjectivePoint,
 }
 

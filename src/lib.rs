@@ -8,9 +8,13 @@
 //!   drivers, the underlying state machines, wire messages and recovery.
 //! - [`sign`] (feature `signing`): threshold Schnorr signing with the DKG output.
 //! - [`crypto`]: the shared primitives both are built on.
+//! - [`serialization`] (feature `serde`): serde support for the protocol
+//!   messages, and the encodings they use.
 
 pub mod crypto;
 pub mod dkg;
+#[cfg(feature = "serde")]
+pub mod serialization;
 #[cfg(feature = "signing")]
 pub mod sign;
 
