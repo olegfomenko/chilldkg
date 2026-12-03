@@ -23,6 +23,14 @@ impl PubNonce {
     }
 }
 
+/// Lets a list of nonces go through
+/// [`has_identity`](crate::crypto::ec::has_identity) like a list of points.
+impl crate::crypto::ec::IsIdentity for PubNonce {
+    fn is_identity(&self) -> bool {
+        PubNonce::is_identity(self)
+    }
+}
+
 /// Signer -> Coordinator, Round 2.
 ///
 /// A signer's partial signature.

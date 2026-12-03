@@ -443,8 +443,8 @@ let tweaks = vec![
 ];
 
 // The key the signature verifies under, for external BIP340 verifiers.
-let tweaked_pubkey = chilldkg_rs::sign::signing_pubkey( & coordinator_output.threshold_pubkey, & tweaks) ?;
-chilldkg_rs::sign::verify( & coordinator_output.threshold_pubkey, sig, msg, & tweaks) ?;
+let tweaked_pubkey = chilldkg_rs::sign::signing_pubkey(&coordinator_output.threshold_pubkey, &tweaks)?;
+chilldkg_rs::sign::verify(&coordinator_output.threshold_pubkey, sig, msg, &tweaks)?;
 ```
 
 Note that a ChillDKG threshold key already commits to an unspendable Taproot script path

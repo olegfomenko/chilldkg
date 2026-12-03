@@ -4,7 +4,6 @@ use crate::chill_dkg_ensure;
 use crate::crypto::errors::{CryptoError, Result};
 use crate::crypto::tags::TAG_TAP_TWEAK;
 use crate::crypto::{SecretScalar, tagged_hash};
-use crate::sign::PubNonce;
 use k256::elliptic_curve::PrimeField;
 use k256::elliptic_curve::ops::{LinearCombinationExt, Reduce};
 use k256::elliptic_curve::point::AffineCoordinates;
@@ -157,12 +156,6 @@ pub trait IsIdentity {
 impl IsIdentity for ProjectivePoint {
     fn is_identity(&self) -> bool {
         k256::elliptic_curve::Group::is_identity(self).into()
-    }
-}
-
-impl IsIdentity for PubNonce {
-    fn is_identity(&self) -> bool {
-        PubNonce::is_identity(self)
     }
 }
 
