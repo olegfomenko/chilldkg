@@ -32,16 +32,16 @@ building blocks used by the protocol.
 ## Packages
 
 - `src/dkg`: ChillDKG, with the high-level SDK (`Participant`, `Coordinator`) in `mod.rs`.
-  - `src/dkg/party`: participant state machine and recovery.
-  - `src/dkg/coordinator`: coordinator state machine and recovery.
-  - `src/dkg/msg.rs`: typed protocol messages, DKG outputs and recovery data.
-  - `src/dkg/errors.rs`: ChillDKG-style error names (`ChillDkgError`).
+    - `src/dkg/party`: participant state machine and recovery.
+    - `src/dkg/coordinator`: coordinator state machine and recovery.
+    - `src/dkg/msg.rs`: typed protocol messages, DKG outputs and recovery data.
+    - `src/dkg/errors.rs`: ChillDKG-style error names (`ChillDkgError`).
 - `src/sign` (feature `signing`): FROST3 signing, laid out like `src/dkg`, with the high-level
   SDK (`Signer`, `Coordinator`) in `mod.rs`.
-  - `src/sign/party`: signer state machine, nonce generation and partial signing.
-  - `src/sign/coordinator`: coordinator state machine, verification and aggregation helpers.
-  - `src/sign/msg.rs`: public nonces and partial signatures.
-  - `src/sign/errors.rs`: `SignError`.
+    - `src/sign/party`: signer state machine, nonce generation and partial signing.
+    - `src/sign/coordinator`: coordinator state machine, verification and aggregation helpers.
+    - `src/sign/msg.rs`: public nonces and partial signatures.
+    - `src/sign/errors.rs`: `SignError`.
 - `src/crypto`: tagged hashing, point helpers, BIP340 challenge, encryption pads, proof of
   possession, CertEq helpers, Lagrange interpolation and key tweaking (the last two behind
   `signing`). Reports through its own `CryptoError` (`src/crypto/errors.rs`), which `dkg` and
@@ -443,8 +443,8 @@ let tweaks = vec![
 ];
 
 // The key the signature verifies under, for external BIP340 verifiers.
-let tweaked_pubkey = chilldkg_rs::sign::signing_pubkey(&coordinator_output.threshold_pubkey, &tweaks)?;
-chilldkg_rs::sign::verify(&coordinator_output.threshold_pubkey, sig, msg, &tweaks)?;
+let tweaked_pubkey = chilldkg_rs::sign::signing_pubkey( & coordinator_output.threshold_pubkey, & tweaks) ?;
+chilldkg_rs::sign::verify( & coordinator_output.threshold_pubkey, sig, msg, & tweaks) ?;
 ```
 
 Note that a ChillDKG threshold key already commits to an unspendable Taproot script path
@@ -608,7 +608,15 @@ differences:
 - The reference public API is byte-oriented, while ours is currently datastructs-oriented.
 - The reference messages serialize some group elements with an explicit
   point-at-infinity encoding. This crate currently avoids custom serializers and
-  mostly works with typed points plus ordinary compressed SEC1 encoding.
+  works with typed points plus ordinary compressed SEC1 encoding, which has no
+  encoding for the identity.
+- No input may be the identity point. The reference allows it in VSS commitments, so
+  that a participant cannot make the sum of valid commitments unencodable: the session
+  goes on, fails at share verification, and the investigation names the cheater. An
+  honest run produces an identity only with negligible probability, and this crate
+  does not implement the investigation, so it rejects the identity instead.
+  The cost is that a participant who cancels the others' commitments aborts the session
+  without being identified.
 - The reference includes optional malicious-behavior investigation
   (`participant_investigate` and `coordinator_investigate`) for invalid encrypted
   shares. This crate raises the corresponding unknown-fault error during
@@ -619,8 +627,10 @@ differences:
 - Recovery validation order is not identical. This affects error classification
   for malformed recovery data but not the DKG output accepted on a successful
   recovery.
-- Recovery transcript parsing is stricter for public nonces. This may change
-  which error is returned for malformed recovery bytes.
+- Recovery is stricter about the transcript. Parsing rejects an invalid or identity
+  public nonce, and `recover` checks the vector lengths against `t` and `n` and rejects
+  identity VSS commitments and public nonces before it verifies the certificate. This
+  may change which error is returned for malformed recovery data.
 - The reference `coordinator_recover` returns the recovered session parameters next to the
   output. Our `Coordinator::recover` returns only the output; the parameters stay readable
   in `recovery_data.transcript`. `CoordinatorInitialState::recover` also rejects recovery
@@ -654,6 +664,13 @@ signature, and is checked with the reference vectors. The differences are:
   `InvalidContribution` naming the signer, and checks the final signature under the tweaked
   key. The unverified step is still available as `sign::combine` for callers that verify
   partial signatures themselves.
+- Identity points are rejected wherever the reference fails to decode them, and in two
+  more places. `validate_signers` checks the public share of every participant, not only
+  of the signers (the reference checks the rest in `validate_threshold_info`), and reports
+  the participant id. A signer rejects an identity public nonce in the relayed list as
+  `InvalidContribution` naming that signer's id, as the coordinator does. `signing_pubkey` and `verify` reject an
+  identity threshold key, and `partial_verify` an identity public share. The aggregate nonce may
+  still be the identity, as the BIP requires.
 - The reference `ValueError` maps to `SignError::Value`, `InvalidContributionError` to
   `SignError::InvalidContribution`, and its internal assertions to `SignError::Runtime`.
 - Deterministic signing (`deterministic_sign`) is not implemented.

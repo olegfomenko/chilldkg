@@ -4,10 +4,11 @@ use crate::chill_dkg_ensure;
 use crate::crypto::errors::{CryptoError, Result};
 use crate::crypto::tags::TAG_TAP_TWEAK;
 use crate::crypto::{SecretScalar, tagged_hash};
+use crate::sign::PubNonce;
+use k256::elliptic_curve::PrimeField;
 use k256::elliptic_curve::ops::{LinearCombinationExt, Reduce};
 use k256::elliptic_curve::point::AffineCoordinates;
 use k256::elliptic_curve::sec1::{FromEncodedPoint, ToEncodedPoint};
-use k256::elliptic_curve::{Group, PrimeField};
 use k256::{AffinePoint, ProjectivePoint, Scalar, U256};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -62,7 +63,7 @@ pub fn reduce_secret_scalar_from_bytes(x: Zeroizing<[u8; EC_SCALAR_BYTES_SIZE]>)
 /// BIP341 specifies; returns `(t * G, t)`.
 pub fn tap_tweak_no_script(p: &ProjectivePoint) -> Result<(ProjectivePoint, Scalar)> {
     chill_dkg_ensure!(
-        !bool::from(p.is_identity()),
+        !p.is_identity(),
         CryptoError::Runtime("cannot tap tweak identity point".into()),
     );
 
@@ -91,7 +92,7 @@ pub fn compress_point_bip340(point: &ProjectivePoint) -> BIP340XOnlyPubKey {
 /// Returns true if the point has an even y coordinate.
 /// The identity point is treated as even.
 pub fn has_even_y(point: &ProjectivePoint) -> bool {
-    if bool::from(point.is_identity()) {
+    if point.is_identity() {
         true
     } else {
         !bool::from(point.to_affine().y_is_odd())
@@ -145,4 +146,29 @@ pub fn ecdh(P: &ProjectivePoint, s: &Scalar) -> Zeroizing<[u8; 32]> {
     let affine_point = Zeroizing::new(shared_point.to_affine());
     let encoded_point = Zeroizing::new(affine_point.to_encoded_point(true));
     Zeroizing::new(Sha256::digest(encoded_point.as_bytes()).into())
+}
+
+/// A value that is, or contains, the identity point, and so is never valid
+/// as protocol input.
+pub trait IsIdentity {
+    fn is_identity(&self) -> bool;
+}
+
+impl IsIdentity for ProjectivePoint {
+    fn is_identity(&self) -> bool {
+        k256::elliptic_curve::Group::is_identity(self).into()
+    }
+}
+
+impl IsIdentity for PubNonce {
+    fn is_identity(&self) -> bool {
+        PubNonce::is_identity(self)
+    }
+}
+
+/// Position of the first element that is the identity, if any.
+pub fn has_identity<'a, T: IsIdentity + 'a>(
+    mut items: impl Iterator<Item = &'a T>,
+) -> Option<usize> {
+    items.position(|item| item.is_identity())
 }

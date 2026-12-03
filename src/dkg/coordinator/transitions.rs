@@ -2,7 +2,7 @@
 
 use crate::chill_dkg_ensure;
 use crate::crypto::certeq::{CertEQTranscript, verify_certeq_certificate};
-use crate::crypto::ec::{eval_pub_share, tap_tweak_no_script};
+use crate::crypto::ec::{eval_pub_share, has_identity, tap_tweak_no_script};
 use crate::crypto::errors::CryptoError;
 use crate::dkg::coordinator::{
     CoordinatorDKGOutput, CoordinatorInitialState, CoordinatorState, CoordinatorStep1State,
@@ -28,6 +28,20 @@ impl CoordinatorState for CoordinatorInitialState {
             .map(|i| msgs.iter().map(|p_msg| p_msg.commitment[i]).sum())
             .collect();
 
+        // Unlike the reference, which encodes the point at infinity, this crate
+        // never puts an identity point into a message or the transcript.
+        //
+        // Every PoP is valid at this point (see `validate_participant_msg1`), so
+        // an identity C_0, which also fails here, means no participant is honest.
+        if let Some(k) = has_identity(sum_commitment.iter()) {
+            return Err(ChillDkgError::UnknownFaultyParticipantOrCoordinator(
+                format!(
+                    "The sum of the VSS commitments at coefficient {k} is the point at infinity"
+                )
+                .into(),
+            ));
+        }
+
         let pops = msgs.iter().map(|p_msg| p_msg.pop).collect();
 
         let pubnonces = msgs.iter().map(|p_msg| p_msg.pubnonce).collect();
@@ -44,8 +58,6 @@ impl CoordinatorState for CoordinatorInitialState {
             enc_secshares,
         };
 
-        // Every PoP is valid at this point (see `validate_participant_msg1`), so
-        // an identity C_0, which fails here, means no participant is honest.
         let (pubtweak, _) = tap_tweak_no_script(&sum_commitment[0])?;
         let mut sum_commitment_tweaked = sum_commitment.clone();
         sum_commitment_tweaked[0] += pubtweak;
@@ -104,7 +116,7 @@ impl CoordinatorState for CoordinatorStep1State {
                     message: format!(
                         "Participant has provided an invalid signature for the certificate, error = {message}"
                     )
-                    .into(),
+                        .into(),
                 }
             }
             other => other.into(),

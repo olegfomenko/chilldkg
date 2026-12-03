@@ -4,6 +4,7 @@
 //! [`coordinator::verify`](crate::sign::coordinator::verify).
 
 use crate::chill_dkg_ensure;
+use crate::crypto::ec::has_identity;
 use crate::crypto::lagrange::lagrange;
 use crate::crypto::tweak::{Tweak, TweakContext};
 use crate::sign::coordinator::verify::{
@@ -51,6 +52,13 @@ pub fn partial_sign(
     // index as the reference; duplicates are rejected by `validate_signers`.
     let ids: Vec<usize> = pubnonces.iter().map(|(id, _)| *id).collect();
     validate_signers(t, pubshares, threshold_pubkey, &ids)?;
+
+    if let Some(k) = has_identity(pubnonces.iter().map(|(_, pubnonce)| pubnonce)) {
+        return Err(SignError::InvalidContribution {
+            participant: pubnonces[k].0,
+            message: "invalid pubnonce".into(),
+        });
+    }
 
     let tweak_ctx = TweakContext::new(*threshold_pubkey).apply_all(tweaks)?;
     let (b, R) = signing_nonce(

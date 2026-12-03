@@ -2,6 +2,7 @@
 
 use crate::chill_dkg_ensure;
 use crate::crypto::certeq::CertEQTranscript;
+use crate::crypto::ec::has_identity;
 use crate::dkg::errors::{ChillDkgError, Result};
 use crate::dkg::msg::{CoordinatorMsg1, DKGOutput, ParticipantMsg2, RecoveryData};
 use crate::dkg::party::recovery::recover;
@@ -212,19 +213,24 @@ impl ParticipantStep1State {
             ),
         );
 
+        // The coordinator must refuse to send an identity sum (see its step
+        // 1), so one that arrives is the coordinator's fault. The reference
+        // accepts it; this is its error for a sum that fails to decode.
+        chill_dkg_ensure!(
+            has_identity(coordinator_msg.sum_coms_to_nonconst_terms.iter()).is_none(),
+            ChillDkgError::FaultyCoordinator("invalid sum commitment to non-constant term".into()),
+        );
+
         chill_dkg_ensure!(
             coordinator_msg.pubnonces[self.idx] == self.pubnonce,
             ChillDkgError::FaultyCoordinator("Coordinator replied with wrong pubnonce".into()),
         );
 
-        for (i, pubnonce) in coordinator_msg.pubnonces.iter().enumerate() {
-            chill_dkg_ensure!(
-                !bool::from(pubnonce.is_identity()),
-                ChillDkgError::FaultyParticipantOrCoordinator {
-                    participant: i,
-                    message: "invalid public nonce".into(),
-                },
-            );
+        if let Some(i) = has_identity(coordinator_msg.pubnonces.iter()) {
+            return Err(ChillDkgError::FaultyParticipantOrCoordinator {
+                participant: i,
+                message: "invalid public nonce".into(),
+            });
         }
 
         chill_dkg_ensure!(
