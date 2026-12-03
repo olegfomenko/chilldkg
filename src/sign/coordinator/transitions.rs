@@ -1,6 +1,7 @@
 #![allow(non_snake_case)] // Uppercase identifiers denote curve points.
 
 use crate::chill_dkg_ensure;
+use crate::crypto::ec::has_identity;
 use crate::crypto::schnorr::SchnorrSignature;
 use crate::crypto::tweak::{Tweak, TweakContext};
 use crate::sign::coordinator::verify::{
@@ -25,14 +26,11 @@ impl CoordinatorState for CoordinatorInitialState {
         let ids: Vec<usize> = pubnonces.iter().map(|(id, _)| *id).collect();
         validate_signers(self.t, &self.pubshares, &self.threshold_pubkey, &ids)?;
 
-        for (id, pubnonce) in &pubnonces {
-            chill_dkg_ensure!(
-                !pubnonce.is_identity(),
-                SignError::InvalidContribution {
-                    participant: *id,
-                    message: "invalid pubnonce".into(),
-                },
-            );
+        if let Some(k) = has_identity(pubnonces.iter().map(|(_, pubnonce)| pubnonce)) {
+            return Err(SignError::InvalidContribution {
+                participant: pubnonces[k].0,
+                message: "invalid pubnonce".into(),
+            });
         }
 
         let next = CoordinatorStep1State {

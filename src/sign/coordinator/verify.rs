@@ -6,7 +6,7 @@
 
 use crate::chill_dkg_ensure;
 use crate::crypto::ec::{
-    X_ONLY_POINT_BYTES_SIZE, compress_default, compress_point_bip340, has_even_y,
+    X_ONLY_POINT_BYTES_SIZE, compress_default, compress_point_bip340, has_even_y, has_identity,
     reduce_scalar_from_bytes,
 };
 use crate::crypto::lagrange::{interpolate_pubkey, lagrange};
@@ -32,7 +32,9 @@ pub const MAX_PARTICIPANTS: usize = 128;
 /// duplicates, no identity public share, and the subset's public shares
 /// interpolate to the threshold key.
 ///
-/// Mirrors the reference `validate_session_params`.
+/// Mirrors the reference `validate_session_params`, except that the identity
+/// check covers the public share of every participant, signer or not.
+/// An identity share is never valid key material.
 pub fn validate_signers(
     t: usize,
     pubshares: &[ProjectivePoint],
@@ -61,10 +63,12 @@ pub fn validate_signers(
                 format!("The id at index {idx} must satisfy 0 <= id <= n - 1.").into()
             ),
         );
-        chill_dkg_ensure!(
-            !bool::from(pubshares[id].is_identity()),
-            SignError::Value(format!("The pubshare at index {idx} is not a valid point.").into()),
-        );
+    }
+
+    if let Some(id) = has_identity(pubshares.iter()) {
+        return Err(SignError::Value(
+            format!("The pubshare at index {id} is not a valid point.").into(),
+        ));
     }
 
     chill_dkg_ensure!(
@@ -84,11 +88,16 @@ pub fn validate_signers(
 }
 
 /// The key a signature produced with `tweaks` verifies under (BIP340 x-only
-/// semantics).
+/// semantics). Fails if `threshold_pubkey` is the identity point.
 pub fn signing_pubkey(
     threshold_pubkey: &ProjectivePoint,
     tweaks: &[Tweak],
 ) -> Result<ProjectivePoint> {
+    chill_dkg_ensure!(
+        !bool::from(threshold_pubkey.is_identity()),
+        SignError::Value("The thresh_pk is not a valid point.".into()),
+    );
+
     Ok(TweakContext::new(*threshold_pubkey).apply_all(tweaks)?.q)
 }
 
@@ -208,6 +217,10 @@ pub fn partial_verify(
             participant: id,
             message: "invalid pubnonce".into(),
         },
+    );
+    chill_dkg_ensure!(
+        !bool::from(pubshare.is_identity()),
+        SignError::Value(format!("The pubshare at index {id} is not a valid point.").into()),
     );
 
     let Re_s_ = pubnonce.R1 + pubnonce.R2 * b;

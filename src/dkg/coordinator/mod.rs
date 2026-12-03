@@ -2,6 +2,7 @@
 
 use crate::chill_dkg_ensure;
 use crate::crypto::certeq::CertEQTranscript;
+use crate::crypto::ec::has_identity;
 use crate::crypto::pop::PopVerifier;
 use crate::crypto::schnorr::SchnorrVerifier;
 use crate::dkg::ParticipantInitialState;
@@ -71,17 +72,12 @@ impl CoordinatorInitialState {
                 },
             );
 
-            for (k, C_k) in p_msg.commitment.iter().enumerate() {
-                chill_dkg_ensure!(
-                    !bool::from(C_k.is_identity()),
-                    ChillDkgError::FaultyParticipant {
-                        participant: i,
-                        message: format!(
-                            "Participant sent invalid VSS commitment at coefficient {k}"
-                        )
+            if let Some(k) = has_identity(p_msg.commitment.iter()) {
+                return Err(ChillDkgError::FaultyParticipant {
+                    participant: i,
+                    message: format!("Participant sent invalid VSS commitment at coefficient {k}")
                         .into(),
-                    },
-                );
+                });
             }
         }
 

@@ -5,9 +5,9 @@ use k256::{ProjectivePoint, Scalar};
 
 /// Signer -> Coordinator, Round 1.
 ///
-/// A signer's public nonce pair. Neither point may be the identity; a decoder
-/// receiving nonces from the network must reject it (see
-/// [`decompress_default`](crate::crypto::ec::decompress_default)).
+/// A signer's public nonce pair. Neither point may be the identity: the
+/// coordinator rejects such a nonce in round 1, and a signer rejects one in
+/// the list relayed to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PubNonce {
     /// Math: `R_1 = k_1 * G`.
@@ -17,8 +17,17 @@ pub struct PubNonce {
 }
 
 impl PubNonce {
+    /// True if either half is the identity point.
     pub(crate) fn is_identity(&self) -> bool {
         self.R1.is_identity().into() || self.R2.is_identity().into()
+    }
+}
+
+/// Lets a list of nonces go through
+/// [`has_identity`](crate::crypto::ec::has_identity) like a list of points.
+impl crate::crypto::ec::IsIdentity for PubNonce {
+    fn is_identity(&self) -> bool {
+        PubNonce::is_identity(self)
     }
 }
 
