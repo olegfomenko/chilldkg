@@ -24,9 +24,9 @@ building blocks used by the protocol.
 - [x] Participant recovery using transcript and secret host key.
 - [x] Coordinator recovery using transcript.
 - [x] FROST signing ([BIP-FROST-signing](https://github.com/siv2r/bip-frost-signing), behind the `signing` feature).
+- [x] Messages serialization (serde, behind the `serde` feature).
 - [ ] Deterministic FROST signing.
 - [ ] Malicious behavior investigation.
-- [ ] Messages serialization.
 - [ ] Implementation audit.
 
 ## Packages
@@ -46,6 +46,8 @@ building blocks used by the protocol.
   possession, CertEq helpers, Lagrange interpolation and key tweaking (the last two behind
   `signing`). Reports through its own `CryptoError` (`src/crypto/errors.rs`), which `dkg` and
   `sign` convert into their protocol errors.
+- `src/serialization` (feature `serde`): serde support for the protocol messages and the
+  field encodings they use.
 - `tests`: reference-vector integration tests; unit tests sit next to the code they cover.
 
 ## References
@@ -63,6 +65,35 @@ building blocks used by the protocol.
 [dependencies]
 chilldkg-rs = { version = "0.7", default-features = false }
 ```
+
+## Serialization
+
+The `serde` feature implements `Serialize` and `Deserialize` for the DKG messages, the recovery
+data and the signing public nonce:
+
+```toml
+[dependencies]
+chilldkg-rs = { version = "0.7", features = ["serde"] }
+```
+
+A message serializes as a struct of its fields, not as the reference implementation's
+concatenated bytes. Each field value is the reference's bytes for it: a point is 33-byte
+compressed SEC1, a scalar is 32 bytes big-endian and below the group order, a Schnorr signature is
+64 bytes. The point at infinity has no encoding: serializing it is an error, and so is
+deserializing the reference's 33 zero bytes for it. Human-readable formats such as JSON get
+lowercase hex, binary formats such as CBOR a byte string, and deserializing accepts only that.
+
+Deserializing checks only the encoding and ignores unknown fields; the state machines check the
+values as they always do. It does not bound the length of a sequence, so cap the size of what you
+accept from the network first. A message that fails to deserialize is the fault of whoever sent
+it, as one the state machine refuses would be.
+
+The signing round 1 messages, an `(id, PubNonce)` pair and the coordinator's list of them,
+serialize as they are. A partial signature is a bare `Scalar`, so a type of your own that carries
+one, such as the `(id, psig)` pair of round 2, encodes it with
+`chilldkg_rs::serialization::Scalar`, a [`serde_with`](https://docs.rs/serde_with) adapter that
+the crate re-exports:
+`#[serde(with = "chilldkg_rs::serialization::serde_with::As::<chilldkg_rs::serialization::Scalar>")]`.
 
 See [Differences From The Reference Implementation](#differences-from-the-reference-implementation)
 for what is intentionally not ported.
@@ -577,7 +608,7 @@ cargo test
 ```
 
 The `sign_*` targets require the `signing` feature (on by default); `cargo test --no-default-features`
-runs the DKG tests only.
+runs the DKG tests only. `serde_vectors` requires the `serde` feature: `cargo test --all-features`.
 
 Current vector coverage:
 
@@ -593,6 +624,9 @@ Current vector coverage:
   error and verify-fail vectors and the `sig_agg` valid vectors.
 - `sign_agg_vectors`: the `sig_agg` vectors against `sign::combine` alone, the reference
   `partial_sig_agg` (encoding-only error case omitted).
+- `serde_vectors`: the vectors in `tests/vectors/serde.json`, one per message, each the
+  reference bytes of the `coordinator_finalize_vectors` session or a `sign_vectors` public nonce,
+  and the JSON and CBOR serde must produce for them.
 
 ## Differences From The Reference Implementation
 
@@ -606,10 +640,10 @@ The remaining differences are API, serialization, recovery, and fault-handling
 differences:
 
 - The reference public API is byte-oriented, while ours is currently datastructs-oriented.
-- The reference messages serialize some group elements with an explicit
-  point-at-infinity encoding. This crate currently avoids custom serializers and
-  works with typed points plus ordinary compressed SEC1 encoding, which has no
-  encoding for the identity.
+- The reference messages are concatenated bytes, and some of their group
+  elements may be the point at infinity, encoded as 33 zero bytes. This crate's
+  messages are typed structs, serialized field by field with serde (feature
+  `serde`), and never encode the point at infinity.
 - No input may be the identity point. The reference allows it in VSS commitments, so
   that a participant cannot make the sum of valid commitments unencodable: the session
   goes on, fails at share verification, and the investigation names the cheater. An
@@ -650,7 +684,9 @@ signature, and is checked with the reference vectors. The differences are:
 
 - The reference signing API is byte-oriented and rejects malformed encodings
   (invalid points, out-of-range scalars, bad tags). Ours works with typed points and
-  scalars, so those error cases do not exist and their vectors are not run.
+  scalars, so those error cases do not exist and their vectors are not run. With the
+  `serde` feature, deserializing a message rejects invalid points and out-of-range
+  scalars instead (see [Serialization](#serialization)).
 - Participant ids are the ChillDKG indices and public shares are indexed by id, instead of
   arbitrary identifier and public share lists. Evaluation points are `id + 1` as in
   ChillDKG.
@@ -679,4 +715,5 @@ signature, and is checked with the reference vectors. The differences are:
 
 - Uppercase local variable names such as `P_i` and `C_k` denote curve points.
 - Lowercase scalar names such as `s`, `r`, and `tweak` denote scalars or ordinary values.
-- The implementation deliberately avoids custom serializers for `k256` types for now.
+- `k256` types are serialized only through the adapters in `src/serialization`, never with
+  `k256`'s own serde support.
