@@ -20,6 +20,7 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 /// the DKG protocol execution. Its serialized form is signed to create the
 /// certificate of equality.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CertEQTranscript {
     /// DKG threshold.
     ///
@@ -29,21 +30,37 @@ pub struct CertEQTranscript {
     /// Aggregate VSS commitment before Taproot tweaking.
     ///
     /// Math: `C_k = sum_i C_{i,k}` for `k = 0, ..., t - 1`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(with = "serde_with::As::<Vec<crate::serialization::Point>>")
+    )]
     pub sum_commitment: Vec<ProjectivePoint>,
 
     /// Ordered participant host public keys.
     ///
     /// Math: `P_i` is the host public key of participant `i`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(with = "serde_with::As::<Vec<crate::serialization::Point>>")
+    )]
     pub host_pubkeys: Vec<ProjectivePoint>,
 
     /// Ordered public encryption nonces.
     ///
     /// Math: `R_i`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(with = "serde_with::As::<Vec<crate::serialization::Point>>")
+    )]
     pub pubnonces: Vec<ProjectivePoint>,
 
     /// Aggregated encrypted secret shares.
     ///
     /// Math: `hat_u_i`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(with = "serde_with::As::<Vec<crate::serialization::Scalar>>")
+    )]
     pub enc_secshares: Vec<Scalar>,
 }
 

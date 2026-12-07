@@ -9,10 +9,19 @@ use k256::{ProjectivePoint, Scalar};
 /// coordinator rejects such a nonce in round 1, and a signer rejects one in
 /// the list relayed to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PubNonce {
     /// Math: `R_1 = k_1 * G`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(with = "serde_with::As::<crate::serialization::Point>")
+    )]
     pub R1: ProjectivePoint,
     /// Math: `R_2 = k_2 * G`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(with = "serde_with::As::<crate::serialization::Point>")
+    )]
     pub R2: ProjectivePoint,
 }
 
